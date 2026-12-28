@@ -114,7 +114,8 @@ Errores: `{ "detail": "mensaje" }` con 400/422/404/500.
 { "start": "2026-02-01T06:11:20-05:00", "end": "2026-02-11T15:00:00-05:00", "rows": 67141, "sampling_seconds": 10 }
 ```
 
-### `GET /api/v1/metrics/summary?start&end`
+### `GET /api/v1/metrics/summary?start&end&drop_threshold=0.5&min_duration_s=60`
+Los parámetros `drop_threshold` y `min_duration_s` son opcionales (mismos defaults que `/incidents`) y afectan `availability_pct`, `incidents_count` y `total_downtime_s`.
 ```json
 {
   "start": "...", "end": "...",
@@ -137,7 +138,8 @@ Errores: `{ "detail": "mensaje" }` con 400/422/404/500.
 ```
 Los huecos se devuelven como `value: null` para que el gráfico los muestre cortados.
 
-### `GET /api/v1/metrics/daily?start&end`
+### `GET /api/v1/metrics/daily?start&end&drop_threshold=0.5&min_duration_s=60`
+Parámetros de incidente opcionales igual que en `/metrics/summary`.
 Tabla por día.
 ```json
 [ { "date": "2026-02-01", "avg": 0, "min": 0, "max": 0, "availability_pct": 0,
