@@ -10,7 +10,9 @@ import type {
   Gap,
   HourlyCell,
   Incident,
+  IncidentParams,
   Interval,
+  MetricsParams,
   RangeParams,
   Timeseries,
   TimeseriesParams,
@@ -148,8 +150,9 @@ export function mockTimeseries(p: TimeseriesParams): Timeseries {
   return { interval, agg, points }
 }
 
-export function mockIncidents(p: RangeParams & { drop_threshold?: number; limit?: number }): Incident[] {
+export function mockIncidents(p: IncidentParams): Incident[] {
   const threshold = p.drop_threshold ?? 0.5
+  const minDuration = p.min_duration_s ?? 60
   const start = p.start ? new Date(p.start).getTime() : -Infinity
   const end = p.end ? new Date(p.end).getTime() : Infinity
   return SEEDED_DROPS.map(([s, min, keep]) => {
@@ -166,7 +169,7 @@ export function mockIncidents(p: RangeParams & { drop_threshold?: number; limit?
   })
     .filter((i) => {
       const t = new Date(i.start).getTime()
-      return t >= start && t <= end && i.drop_pct >= threshold * 100
+      return t >= start && t <= end && i.drop_pct >= threshold * 100 && i.duration_s >= minDuration
     })
     .slice(0, p.limit ?? 100)
 }
@@ -183,7 +186,7 @@ export function mockGaps(p: RangeParams): Gap[] {
   return gaps
 }
 
-export function mockDaily(p: RangeParams): DailyStat[] {
+export function mockDaily(p: MetricsParams): DailyStat[] {
   const pts = filterRange(mockSeries(), p)
   const incidents = mockIncidents({ ...p, limit: 1000 })
   const byDay = new Map<string, number[]>()
@@ -226,7 +229,7 @@ export function mockHourly(p: RangeParams): HourlyCell[] {
   })
 }
 
-export function mockSummary(p: RangeParams) {
+export function mockSummary(p: MetricsParams) {
   const pts = filterRange(mockSeries(), p)
   const incidents = mockIncidents({ ...p, limit: 1000 })
   const gaps = mockGaps(p)

@@ -73,6 +73,23 @@ describe('respuestas con forma de contrato', () => {
     expect(feb10[0].start).toBe('2026-02-10T15:29:00-05:00')
   })
 
+  it('incidents respeta la duración mínima', () => {
+    // las nocturnas duran 3 min; sólo la diurna (13 min) supera 5 min
+    const long = mockIncidents({ min_duration_s: 300 })
+    expect(long).toHaveLength(1)
+    expect(long[0].start).toBe('2026-02-10T15:29:00-05:00')
+  })
+
+  it('summary y daily usan la misma definición de incidente', () => {
+    const def = { drop_threshold: 0.9, min_duration_s: 60 }
+    expect(mockSummary({}).incidents_count).toBe(10)
+    expect(mockSummary(def).incidents_count).toBe(9) // la diurna (−71 %) no llega al 90 %
+    expect(mockSummary(def).availability_pct).toBeGreaterThan(mockSummary({}).availability_pct)
+    const feb10 = (p: object) => mockDaily(p).find((d) => d.date === '2026-02-10')!
+    expect(feb10({}).incidents_count).toBe(2)
+    expect(feb10(def).incidents_count).toBe(1)
+  })
+
   it('daily y hourly', () => {
     const daily = mockDaily({})
     expect(daily).toHaveLength(11)

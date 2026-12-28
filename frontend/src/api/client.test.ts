@@ -45,6 +45,16 @@ describe('createHttpApi', () => {
     expect(fetchMock.mock.calls[0][0]).toBe(`http://localhost:8000${path}`)
   })
 
+  it.each(['summary', 'daily'] as const)('%s envía la definición de incidente', async (method) => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({}))
+    const api = createHttpApi(createHttpClient('http://localhost:8000', fetchMock))
+    await api[method]({ start: '2026-02-01T00:00:00-05:00', drop_threshold: 0.9, min_duration_s: 300 })
+    const url = new URL(fetchMock.mock.calls[0][0])
+    expect(url.searchParams.get('start')).toBe('2026-02-01T00:00:00-05:00')
+    expect(url.searchParams.get('drop_threshold')).toBe('0.9')
+    expect(url.searchParams.get('min_duration_s')).toBe('300')
+  })
+
   it('envía el chat como POST JSON', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ answer: 'hola', tools_used: [], chart: null }))
     const api = createHttpApi(createHttpClient('http://localhost:8000', fetchMock))

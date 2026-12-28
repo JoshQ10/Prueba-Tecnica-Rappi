@@ -20,6 +20,8 @@ asistente conversacional que responde con los mismos datos. Consume la API descr
 
 - **Filtros**: presets *Todo / Último día / Últimas 24 h / Por día*, rango manual (desde/hasta), intervalo de
   agregación (`auto`, 1 min… 1 día) con función (promedio/mín/máx), umbral de caída y duración mínima de incidente.
+  El umbral y la duración se envían a `/metrics/summary`, `/metrics/daily` e `/incidents`, así que los KPIs, la
+  tabla diaria y la tabla de incidentes usan siempre la misma definición de incidente.
 - **KPIs** (`/metrics/summary`): último valor, promedio con variación contra el periodo anterior, pico, mínimo,
   disponibilidad, incidentes con tiempo caído, huecos de datos y número de muestras.
 - **Serie temporal** (`/metrics/timeseries`): zoom con la rueda o el deslizador; los huecos (`null`) se ven como
@@ -73,7 +75,7 @@ Las variables `VITE_*` se incrustan en el build: si las cambias en Vercel, hay q
 
 ## Pruebas
 
-78 pruebas en 10 archivos, con ~90 % de cobertura de líneas:
+83 pruebas en 10 archivos, con ~90 % de cobertura de líneas:
 
 - `lib/*.test.ts`: formateo de números, porcentajes y duraciones; zona horaria de Colombia; presets de fecha.
 - `api/client.test.ts`: URLs y query strings del contrato, POST del chat y manejo de errores (`detail` string,
