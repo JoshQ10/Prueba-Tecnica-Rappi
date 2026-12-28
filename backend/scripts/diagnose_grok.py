@@ -9,7 +9,10 @@ import os
 import sys
 from pathlib import Path
 
-import httpx
+try:
+    import httpx
+except ModuleNotFoundError:  # en producción openai 3.x trae httpx2, no httpx
+    import httpx2 as httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
