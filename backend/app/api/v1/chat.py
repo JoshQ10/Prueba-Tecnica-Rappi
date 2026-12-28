@@ -5,12 +5,8 @@ from app.config import Settings, get_settings
 from app.repository import Repository
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services import analytics
-from app.services.chat import (
-    ChatService,
-    ChatUnavailableError,
-    ChatUpstreamError,
-    build_client,
-)
+from app.services.chat import ChatService, ChatUnavailableError, ChatUpstreamError
+from app.services.llm_providers import build_provider
 
 router = APIRouter()
 
@@ -20,10 +16,10 @@ def get_chat_service(
     repo: Repository = Depends(get_loaded_repository),
 ) -> ChatService:
     try:
-        client = build_client(settings)
+        provider = build_provider(settings)
     except ChatUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return ChatService(client, settings, repo)
+    return ChatService(provider, settings, repo)
 
 
 @router.post(
@@ -35,8 +31,9 @@ def get_chat_service(
         "Chat sin estado: envía el historial completo en `messages` y, opcionalmente, los "
         "filtros del dashboard en `context`. El modelo responde usando herramientas que llaman "
         "a las mismas funciones de los endpoints de métricas. Si llamó a `get_timeseries` o "
-        "`get_daily_stats`, `chart` trae los datos para un mini-gráfico. Responde 503 si falta "
-        "`ANTHROPIC_API_KEY` y 502 si el proveedor del LLM falla."
+        "`get_daily_stats`, `chart` trae los datos para un mini-gráfico. Usa Grok (xAI) por "
+        "defecto o Claude según `LLM_PROVIDER`. Responde 503 si falta la key del proveedor activo "
+        "(`GROK_API_KEY` o `ANTHROPIC_API_KEY`) y 502 si el proveedor falla."
     ),
     responses={
         503: {"description": "Chat no configurado o dataset no cargado"},

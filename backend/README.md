@@ -13,7 +13,7 @@ cd backend
 py -3.12 -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements-dev.txt
-copy .env.example .env        # y completa ANTHROPIC_API_KEY si quieres usar el chat
+copy .env.example .env        # y completa GROK_API_KEY (o ANTHROPIC_API_KEY) para usar el chat
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -38,8 +38,8 @@ ruff check .
 ruff format --check .
 ```
 
-Hay 84 pruebas con una cobertura del 98 %. Para no depender de red ni de una API key, usan
-DataFrames sintéticos pequeños y un cliente de Anthropic simulado.
+Hay 106 pruebas con una cobertura del 98 %. Para no depender de red ni de una API key, usan
+DataFrames sintéticos pequeños y clientes simulados de OpenAI (Grok) y de Anthropic.
 
 ## Estructura
 
@@ -55,7 +55,8 @@ app/
 └── services/
     ├── etl.py           # CSV ancho -> serie normalizada -> parquet
     ├── analytics.py     # funciones puras: summary, timeseries, daily, incidentes...
-    └── chat.py          # Claude + tool use sobre analytics.py
+    ├── chat.py          # prompt, herramientas y su ejecución (comunes a los proveedores)
+    └── llm_providers.py # adaptadores Grok (Responses API) y Claude (Messages API)
 scripts/build_dataset.py
 tests/
 startup.sh               # comando de arranque en Azure
@@ -94,14 +95,23 @@ America/Bogota. Un rango invertido devuelve 400.
   recurrente. El único incidente diurno es el del 10 feb, de 15:29 a 15:42, con una caída del 71 %.
   El prompt del chatbot conoce este patrón.
 - **Chatbot.**
-  - Funciona con un bucle manual de tool use sobre `client.beta.messages.create`. Las 8
-    herramientas llaman a las mismas funciones de `analytics.py` que usan los endpoints, así que el
-    modelo no puede inventar cifras.
-  - Modelo `claude-opus-5-6` con `effort` medium, configurables con `LLM_MODEL` y `LLM_EFFORT`.
-  - Tiene activado el *fallback* del servidor (`fallbacks: "default"`): si el modelo rechaza una
-    petición, otro modelo la responde. Se apaga con `LLM_FALLBACKS=false`.
-  - Opus 5.6 exige retención de datos de 30 días. Si la organización usa zero data retention,
-    cambia a `LLM_MODEL=claude-opus-5-5`.
+  - Las 8 herramientas llaman a las mismas funciones de `analytics.py` que usan los endpoints, así
+    que el modelo no puede inventar cifras. El prompt, las definiciones de herramientas y su
+    ejecución son comunes; cada proveedor sólo adapta el formato del bucle de tool use.
+  - **Grok (por defecto, `LLM_PROVIDER=grok`).** Usa el SDK `openai` contra el Responses API de
+    xAI (`client.responses.create`), con base URL `https://api.grok.com/v1`; `https://api.x.ai/v1` es
+    la misma API y se puede poner en `GROK_BASE_URL`. Modelo `grok-4.7` y `reasoning.effort` desde
+    `LLM_EFFORT` (`max` se envía como `xhigh`, que es el máximo de Grok). Las herramientas van en el
+    formato plano `{"type": "function", "name", "description", "parameters"}`. Los resultados se
+    devuelven como `function_call_output`. El historial se reenvía completo en cada vuelta, con los
+    items de razonamiento sin modificar, como pide la documentación de xAI.
+  - **Claude (`LLM_PROVIDER=anthropic`).** Bucle manual sobre `client.beta.messages.create`, modelo
+    `claude-opus-5-6` con `effort` medium y *fallback* del servidor (`fallbacks: "default"`): si el
+    modelo rechaza una petición, otro modelo la responde. Se apaga con `LLM_FALLBACKS=false`. Opus
+    5.6 exige retención de datos de 30 días; con zero data retention usa
+    `LLM_MODEL=claude-opus-5-5`.
+  - Si falta la key del proveedor activo, `/chat` responde 503 y nombra la variable. Si el proveedor
+    falla (credencial inválida, sin créditos, límite de uso, red), responde 502 con el motivo.
   - `chart` se llena automáticamente cuando el modelo llamó a `get_timeseries` (línea) o a
     `get_daily_stats` (barras).
 
@@ -109,10 +119,13 @@ America/Bogota. Un rango invertido devuelve 400.
 
 | Variable | Default | Uso |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | — | Credencial del chat. Sin ella, `/chat` devuelve 503 |
-| `LLM_MODEL` | `claude-opus-5-6` | Modelo del chat |
+| `LLM_PROVIDER` | `grok` | Proveedor del chat: `grok` o `anthropic` |
+| `GROK_API_KEY` | — | Credencial de xAI. Con `grok`, sin ella `/chat` devuelve 503 |
+| `GROK_BASE_URL` | `https://api.grok.com/v1` | Endpoint de xAI (alternativa: `https://api.x.ai/v1`) |
+| `ANTHROPIC_API_KEY` | — | Credencial de Claude. Con `anthropic`, sin ella `/chat` devuelve 503 |
+| `LLM_MODEL` | vacío | Vacío = `grok-4.7` (Grok) o `claude-opus-5-6` (Claude) |
 | `LLM_EFFORT` | `medium` | `low` / `medium` / `high` / `xhigh` / `max` |
-| `LLM_FALLBACKS` | `true` | Fallback del servidor ante rechazos |
+| `LLM_FALLBACKS` | `true` | Sólo Claude: fallback del servidor ante rechazos |
 | `LLM_MAX_TOOL_ITERATIONS` | `8` | Tope de vueltas del bucle de herramientas |
 | `CORS_ORIGINS` | `http://localhost:5173` | Orígenes separados por comas |
 | `CORS_ORIGIN_REGEX` | — | Regex para orígenes extra (previews de Vercel) |

@@ -6,3 +6,4 @@ pyarrow>=17.0
 pydantic>=2.8
 pydantic-settings>=2.4
 anthropic>=1.0
+openai>=1.60

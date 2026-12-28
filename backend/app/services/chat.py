@@ -8,9 +8,8 @@ import json
 import logging
 from collections.abc import Callable
 from datetime import date, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import anthropic
 import pandas as pd
 
 from app.config import Settings
@@ -20,8 +19,6 @@ from app.services import analytics
 
 logger = logging.getLogger(__name__)
 
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
-MAX_TOKENS = 16000
 TOOL_TIMESERIES_MAX_POINTS = 300
 TOOL_LIST_LIMIT = 50
 
@@ -152,6 +149,10 @@ TOOLS: list[dict[str, Any]] = [
 ]
 
 
+if TYPE_CHECKING:
+    from app.services.llm_providers import LLMProvider
+
+
 class ChatUnavailableError(RuntimeError):
     """No hay credenciales para el LLM."""
 
@@ -269,30 +270,12 @@ class ToolExecutor:
 
 
 class ChatService:
-    def __init__(self, client: anthropic.Anthropic, settings: Settings, repo: Repository) -> None:
-        self.client = client
+    """Orquesta una conversación: arma los mensajes y delega el bucle de herramientas al proveedor."""
+
+    def __init__(self, provider: "LLMProvider", settings: Settings, repo: Repository) -> None:
+        self.provider = provider
         self.settings = settings
         self.repo = repo
-
-    def _create(self, messages: list[dict]):
-        kwargs: dict[str, Any] = {
-            "model": self.settings.llm_model,
-            "max_tokens": MAX_TOKENS,
-            "system": SYSTEM_PROMPT,
-            "tools": TOOLS,
-            "messages": messages,
-            "output_config": {"effort": self.settings.llm_effort},
-        }
-        if self.settings.llm_fallbacks:
-            kwargs["betas"] = [FALLBACK_BETA]
-            kwargs["fallbacks"] = "default"
-        try:
-            return self.client.beta.messages.create(**kwargs)
-        except anthropic.APIConnectionError as exc:
-            raise ChatUpstreamError("No se pudo conectar con el proveedor del LLM") from exc
-        except anthropic.APIStatusError as exc:
-            logger.warning("Error del LLM (%s): %s", exc.status_code, exc.message)
-            raise ChatUpstreamError(f"El proveedor del LLM respondió {exc.status_code}") from exc
 
     @staticmethod
     def _build_messages(request: ChatRequest) -> list[dict]:
@@ -313,58 +296,26 @@ class ChatService:
         if request.messages[-1].role != "user":
             raise ValueError("El último mensaje debe ser del usuario")
         ctx = request.context
-        executor = ToolExecutor(
-            self.repo,
-            ctx.start if ctx else None,
-            ctx.end if ctx else None,
-        )
-        messages = self._build_messages(request)
-        tools_used: list[str] = []
-        response = None
-
-        for _ in range(self.settings.llm_max_tool_iterations):
-            response = self._create(messages)
-            if response.stop_reason != "tool_use":
-                break
-            messages.append({"role": "assistant", "content": response.content})
-            results = []
-            for block in response.content:
-                if block.type != "tool_use":
-                    continue
-                tools_used.append(block.name)
-                try:
-                    content, is_error = executor.run(block.name, block.input), False
-                except (ValueError, TypeError, KeyError) as exc:
-                    content, is_error = f"Error: {exc}", True
-                results.append(
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
-                        "content": content,
-                        "is_error": is_error,
-                    }
-                )
-            messages.append({"role": "user", "content": results})
-
+        executor = ToolExecutor(self.repo, ctx.start if ctx else None, ctx.end if ctx else None)
+        result = self.provider.run(self._build_messages(request), executor, self.settings.llm_max_tool_iterations)
         return ChatResponse(
-            answer=self._final_text(response),
-            tools_used=list(dict.fromkeys(tools_used)),
+            answer=result.text,
+            tools_used=list(dict.fromkeys(result.tools_used)),
             chart=executor.chart,
         )
 
-    @staticmethod
-    def _final_text(response) -> str:
-        if response is None:
-            return "No pude generar una respuesta."
-        if response.stop_reason == "refusal":
-            return "No puedo ayudar con esa solicitud. Pregúntame sobre la disponibilidad de tiendas."
-        text = "\n\n".join(b.text for b in response.content if b.type == "text").strip()
-        if response.stop_reason == "tool_use":
-            return text or "La pregunta requirió demasiados pasos; intenta hacerla más específica."
-        return text or "No pude generar una respuesta."
+
+def execute_tool(executor: ToolExecutor, name: str, args: Any) -> tuple[str, bool]:
+    """Ejecuta una herramienta; devuelve (contenido, es_error). Los errores vuelven al modelo."""
+    try:
+        if isinstance(args, str):
+            args = json.loads(args or "{}")
+        if not isinstance(args, dict):
+            raise ValueError("Los argumentos deben ser un objeto JSON")
+        return executor.run(name, args), False
+    except (ValueError, TypeError, KeyError) as exc:  # json.JSONDecodeError es ValueError
+        return f"Error: {exc}", True
 
 
-def build_client(settings: Settings) -> anthropic.Anthropic:
-    if not settings.anthropic_api_key:
-        raise ChatUnavailableError("El chatbot no está configurado: falta la variable ANTHROPIC_API_KEY")
-    return anthropic.Anthropic(api_key=settings.anthropic_api_key)
+NO_ANSWER = "No pude generar una respuesta."
+TOO_MANY_STEPS = "La pregunta requirió demasiados pasos; intenta hacerla más específica."
