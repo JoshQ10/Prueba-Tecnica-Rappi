@@ -38,7 +38,7 @@ ruff check .
 ruff format --check .
 ```
 
-Hay 73 pruebas con una cobertura del 98 %. Para no depender de red ni de una API key, usan
+Hay 84 pruebas con una cobertura del 98 %. Para no depender de red ni de una API key, usan
 DataFrames sintéticos pequeños y un cliente de Anthropic simulado.
 
 ## Estructura
@@ -67,9 +67,9 @@ startup.sh               # comando de arranque en Azure
 |---|---|---|
 | GET | `/health` | Estado y si el dataset está cargado |
 | GET | `/data/range` | Primera/última muestra, filas, muestreo |
-| GET | `/metrics/summary` | KPIs del periodo |
+| GET | `/metrics/summary` | KPIs del periodo (`drop_threshold`, `min_duration_s`) |
 | GET | `/metrics/timeseries` | Serie re-muestreada (`interval`, `agg`); huecos con `null` |
-| GET | `/metrics/daily` | Tabla por día |
+| GET | `/metrics/daily` | Tabla por día (`drop_threshold`, `min_duration_s`) |
 | GET | `/metrics/hourly-pattern` | Heatmap día × hora |
 | GET | `/incidents` | Caídas (`drop_threshold`, `min_duration_s`, `limit`) |
 | GET | `/gaps` | Huecos de monitoreo |

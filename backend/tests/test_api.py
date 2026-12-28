@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -137,3 +138,31 @@ def test_openapi_documents_all_endpoints(client):
 def test_cors_allows_configured_origin(client):
     response = client.get(f"{API}/health", headers={"Origin": "http://localhost:5173"})
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_summary_incident_params(client):
+    # La caída de la muestra es del 90 % y dura 120 s
+    default = client.get(f"{API}/metrics/summary").json()
+    strict = client.get(f"{API}/metrics/summary", params={"drop_threshold": 0.95}).json()
+    long_only = client.get(f"{API}/metrics/summary", params={"min_duration_s": 180}).json()
+
+    assert default["incidents_count"] == 1
+    assert default["total_downtime_s"] == 120
+    for body in (strict, long_only):
+        assert body["incidents_count"] == 0
+        assert body["total_downtime_s"] == 0
+        assert body["availability_pct"] == 100.0
+    assert strict["avg"] == default["avg"]
+
+
+def test_daily_incident_params(client):
+    day = client.get(f"{API}/metrics/daily", params={"min_duration_s": 180}).json()[0]
+    assert day["incidents_count"] == 0
+    assert day["downtime_s"] == 0
+    assert day["availability_pct"] == 100.0
+
+
+@pytest.mark.parametrize("endpoint", ["metrics/summary", "metrics/daily", "incidents"])
+@pytest.mark.parametrize("params", [{"drop_threshold": 0}, {"drop_threshold": 1}, {"min_duration_s": 5}])
+def test_incident_params_validation(client, endpoint, params):
+    assert client.get(f"{API}/{endpoint}", params=params).status_code == 422
