@@ -70,7 +70,7 @@ Para regenerar el parquet a partir de los CSV: `cd backend; python scripts/build
 | Parte | Comando | Estado |
 |---|---|---|
 | Backend | `cd backend; pytest --cov=app` | 84 tests, ~98 % de cobertura. El LLM se mockea. |
-| Frontend | `cd frontend; npm test` | 78 tests (Vitest + Testing Library), ~90 % de cobertura. |
+| Frontend | `cd frontend; npm test` | 83 tests (Vitest + Testing Library), ~90 % de cobertura. |
 | Lint | `cd backend; ruff check .` · `cd frontend; npm run build` (tsc) | OK |
 
 ## Despliegue
