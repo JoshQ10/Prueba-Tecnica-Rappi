@@ -1,0 +1,2 @@
+# startup.sh se ejecuta en Linux (Azure): siempre LF
+*.sh text eol=lf
