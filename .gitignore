@@ -1,0 +1,23 @@
+Archivo/__MACOSX/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+.vercel/
+
+# Entorno
+.env
+.env.local
+
+# Claude Code (worktrees locales)
+.claude/
