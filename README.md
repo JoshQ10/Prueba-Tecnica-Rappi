@@ -4,7 +4,7 @@ Dashboard con el histórico de disponibilidad de tiendas y un chatbot que respon
 
 | Parte | Tecnología | Despliegue | Documentación |
 |---|---|---|---|
-| Backend (API + chatbot) | Python 3.12, FastAPI, pandas, Claude (tool use) | Azure App Service | [`backend/README.md`](backend/README.md) · Swagger en `/docs` |
+| Backend (API + chatbot) | Python 3.12, FastAPI, pandas, Grok/Claude (tool use) | Azure App Service | [`backend/README.md`](backend/README.md) · Swagger en `/docs` |
 | Frontend (dashboard) | React + Vite + TypeScript, ECharts, TanStack Query, Tailwind | Vercel | [`frontend/README.md`](frontend/README.md) |
 
 Documentos de diseño:
@@ -19,7 +19,7 @@ Documentos de diseño:
         ▼
  backend/data/availability.parquet ──► FastAPI ──► /api/v1/metrics, /incidents, /gaps ──┐
                                           │                                             │ HTTPS (JSON)
-                                          └─► /api/v1/chat ──► Claude + herramientas ───┤
+                                          └─► /api/v1/chat ──► LLM + herramientas ──────┤
                                                               (mismas funciones de      │
                                                                analytics.py)            ▼
                                                                           React SPA en Vercel
@@ -51,7 +51,7 @@ Requisitos: Python 3.12 y Node 20 o superior.
 cd backend
 py -3.12 -m venv .venv; .venv\Scripts\activate
 pip install -r requirements-dev.txt
-copy .env.example .env          # añade ANTHROPIC_API_KEY para el chatbot
+copy .env.example .env          # añade GROK_API_KEY para el chatbot
 uvicorn app.main:app --reload --port 8000
 
 # Frontend → http://localhost:5173
@@ -61,7 +61,7 @@ copy .env.example .env.local    # VITE_API_BASE_URL=http://localhost:8000
 npm run dev
 ```
 
-Sin `ANTHROPIC_API_KEY`, todo funciona excepto `/chat`, que responde 503. Para trabajar el frontend sin backend, usa `VITE_USE_MOCKS=true`.
+Sin `GROK_API_KEY` (o `ANTHROPIC_API_KEY` con `LLM_PROVIDER=anthropic`), todo funciona excepto `/chat`, que responde 503. Para trabajar el frontend sin backend, usa `VITE_USE_MOCKS=true`.
 
 Para regenerar el parquet a partir de los CSV: `cd backend; python scripts/build_dataset.py`.
 

@@ -54,7 +54,7 @@ Hallazgos del perfilado:
 | **Pydantic v2 + pydantic-settings** | Validación de entrada/salida y configuración por variables de entorno (lo que Azure App Settings inyecta). |
 | **pandas** | El dataset cabe en memoria (~67 k filas); pandas resuelve parseo, deduplicación, `resample` por intervalo y ventanas móviles para detectar incidentes en pocas líneas. No justifica una base de datos. |
 | **Parquet (pyarrow)** | El ETL convierte los 201 CSV a un único `backend/data/availability.parquet` (< 1 MB). Arranque rápido y el artefacto viaja con el despliegue (Azure no ve `Archivo/` si se despliega sólo `backend/`). |
-| **Anthropic SDK (Claude) con tool use** | El chatbot **no** inventa números: el LLM recibe herramientas que llaman a las mismas funciones de `services/analytics.py` que usa el dashboard (resumen, serie, incidentes, comparación de días). Es más seguro y preciso que text-to-SQL o meter el CSV entero en el prompt. Modelo por defecto `claude-opus-5-6` (configurable con `LLM_MODEL`). |
+| **LLM con tool use: Grok (xAI, por defecto) o Claude (Anthropic)** | El chatbot **no** inventa números: el LLM recibe herramientas que llaman a las mismas funciones de `services/analytics.py` que usa el dashboard (resumen, serie, incidentes, comparación de días). Es más seguro y preciso que text-to-SQL o meter el CSV entero en el prompt. El proveedor se elige con `LLM_PROVIDER`: `grok` usa el SDK `openai` contra la API de xAI, que es compatible con OpenAI, y `anthropic` usa el SDK de Claude. Las herramientas y la lógica del bucle son las mismas; sólo cambia el adaptador. |
 | **pytest + httpx (TestClient) + pytest-cov** | Pruebas unitarias de ETL/analítica y pruebas de endpoints; el LLM se **mockea** para que los tests no dependan de red ni de API key. |
 | **ruff** | Lint + formato en una sola herramienta rápida. |
 | **gunicorn + uvicorn workers** | Servidor de producción estándar en Azure App Service Linux. |
@@ -183,18 +183,25 @@ Response:
 Sólo viene relleno cuando el modelo usó `get_timeseries` (→ `line`) o `get_daily_stats` (→ `bar`); en otro caso es `null`.
 
 Herramientas que el LLM puede usar (wrappers de `analytics.py`): `get_data_range`, `get_summary`, `get_timeseries`, `get_daily_stats`, `get_incidents`, `get_gaps`, `compare_periods`.
-Si no hay `ANTHROPIC_API_KEY`, `/chat` responde 503 con mensaje claro (el resto de la API funciona).
+Si falta la key del proveedor activo (`GROK_API_KEY` o `ANTHROPIC_API_KEY`, según `LLM_PROVIDER`), `/chat` responde 503 con un mensaje claro y el resto de la API sigue funcionando.
 Si falla el proveedor del LLM, responde **502**. El frontend debe mostrar ambos casos como mensaje de error en el chat.
 
 ## 5. Configuración (variables de entorno)
 
 Backend (`backend/.env.example`):
 ```
-ANTHROPIC_API_KEY=
-LLM_MODEL=claude-opus-5-6          # requiere retención de 30 días; con ZDR usar claude-opus-5-5
-LLM_EFFORT=medium
-LLM_FALLBACKS=true                 # fallback del servidor si el modelo rechaza la petición
+LLM_PROVIDER=grok                  # grok | anthropic
+LLM_MODEL=                         # vacío = default del proveedor (grok: grok-4.7, anthropic: claude-opus-5-6)
+LLM_EFFORT=medium                  # grok: low|medium|high|xhigh · anthropic: low|medium|high
 LLM_MAX_TOOL_ITERATIONS=8
+
+# Grok (xAI)
+GROK_API_KEY=
+GROK_BASE_URL=https://api.grok.com/v1
+
+# Claude (Anthropic), sólo si LLM_PROVIDER=anthropic
+ANTHROPIC_API_KEY=
+LLM_FALLBACKS=true                 # fallback del servidor si el modelo rechaza la petición
 CORS_ORIGINS=http://localhost:5173,https://<tu-app>.vercel.app
 CORS_ORIGIN_REGEX=                 # opcional, p. ej. para previews de Vercel
 DATA_PATH=data/availability.parquet

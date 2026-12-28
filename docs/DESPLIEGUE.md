@@ -30,8 +30,9 @@ az webapp config set --name $APP --resource-group $RG `
   --startup-file "gunicorn -w 2 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 app.main:app"
 
 az webapp config appsettings set --name $APP --resource-group $RG --settings `
-  ANTHROPIC_API_KEY="<tu-api-key>" `
-  LLM_MODEL="claude-opus-5-6" `
+  LLM_PROVIDER="grok" `
+  GROK_API_KEY="<tu-api-key-de-xai>" `
+  GROK_BASE_URL="https://api.grok.com/v1" `
   CORS_ORIGINS="http://localhost:5173" `
   SCM_DO_BUILD_DURING_DEPLOYMENT=true `
   WEBSITES_PORT=8000
@@ -80,4 +81,4 @@ Si quieres aceptar también las URLs de preview de Vercel, el backend acepta ade
 - [ ] `/api/v1/health` responde `dataset_loaded: true` en Azure.
 - [ ] `/docs` abre Swagger y los endpoints se pueden probar desde ahí.
 - [ ] El dashboard en Vercel carga gráficos (pestaña Network sin errores CORS).
-- [ ] El chatbot responde (si da 503, falta `ANTHROPIC_API_KEY` en Azure).
+- [ ] El chatbot responde (si da 503, falta `GROK_API_KEY` en Azure, o `ANTHROPIC_API_KEY` si `LLM_PROVIDER=anthropic`).
