@@ -17,6 +17,7 @@ from app.services.llm_providers import (
     AnthropicProvider,
     GrokProvider,
     build_provider,
+    provider_error_detail,
 )
 
 API = "/api/v1"
@@ -249,3 +250,53 @@ def test_chat_endpoint_builds_grok_provider(client, repo, monkeypatch):
     app.dependency_overrides[get_settings] = lambda: Settings(grok_api_key="k", _env_file=None)
     assert ask(client).json()["answer"] == "ok"
     assert captured["provider"] == "grok"
+
+
+def _xai_400(body):
+    return openai.BadRequestError("Error code: 400", response=httpx.Response(400, request=REQUEST), body=body)
+
+
+def test_grok_incorrect_key_400_is_reported_as_credential_error(client, use_grok, caplog):
+    body = {"code": "invalid-argument", "error": "Incorrect API key provided: xa***cd. Obtain one at console.x.ai."}
+    use_grok(fake_client(error=_xai_400(body)))
+    response_ = ask(client)
+
+    assert response_.status_code == 502
+    assert response_.json()["detail"] == "Grok rechazó la credencial: revisa GROK_API_KEY"
+    assert "400" in caplog.text and "Incorrect API key" in caplog.text
+
+
+def test_grok_invalid_argument_mentioning_key_is_credential_error(client, use_grok):
+    body = {"code": "invalid-argument", "error": "The API key is malformed"}
+    use_grok(fake_client(error=_xai_400(body)))
+    assert ask(client).json()["detail"] == "Grok rechazó la credencial: revisa GROK_API_KEY"
+
+
+def test_grok_other_400_includes_provider_message(client, use_grok, caplog):
+    body = {"code": "invalid-argument", "error": "Model grok-9 does not exist"}
+    use_grok(fake_client(error=_xai_400(body)))
+    response_ = ask(client)
+
+    assert response_.status_code == 502
+    assert response_.json()["detail"] == "Grok respondió 400: Model grok-9 does not exist"
+    assert "Model grok-9 does not exist" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "body,expected",
+    [
+        ({"error": {"message": "openai style", "code": "bad"}}, ("openai style", "bad")),
+        ({"message": "plain message"}, ("plain message", None)),
+        ("raw text body", ("raw text body", None)),
+        (None, ("Error code: 400", None)),
+        ({"error": "leak xai-AbCdEf123456 here"}, ("leak *** here", None)),
+    ],
+)
+def test_provider_error_detail_shapes(body, expected):
+    assert provider_error_detail(_xai_400(body)) == expected
+
+
+def test_provider_error_detail_truncates():
+    detail, _ = provider_error_detail(_xai_400({"error": "x" * 1000}))
+    assert len(detail) == 300
+    assert detail.endswith("…")

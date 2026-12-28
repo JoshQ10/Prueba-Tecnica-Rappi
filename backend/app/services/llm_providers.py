@@ -5,6 +5,7 @@ Todos comparten el prompt, las definiciones de herramientas (``chat.TOOLS``) y s
 """
 
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -41,6 +42,37 @@ GROK_TOOLS: list[dict[str, Any]] = [
     }
     for tool in TOOLS
 ]
+
+
+MAX_ERROR_DETAIL = 300
+# Por si el proveedor llegara a repetir la key (o un trozo enmascarado) en el mensaje
+_KEY_PATTERN = re.compile(r"\b(?:xai|sk)-[A-Za-z0-9*_\-]{4,}")
+
+
+def provider_error_detail(exc: openai.APIStatusError) -> tuple[str, str | None]:
+    """Mensaje y código de error del cuerpo de la respuesta.
+
+    xAI usa ``{"code": ..., "error": "mensaje"}``; OpenAI usa ``{"error": {"message", "code"}}``.
+    """
+    body, message, code = exc.body, None, None
+    if isinstance(body, dict):
+        error = body.get("error")
+        if isinstance(error, dict):
+            message, code = error.get("message"), error.get("code")
+        else:
+            message = error or body.get("message")
+        code = code or body.get("code")
+    elif isinstance(body, str):
+        message = body
+    text = _KEY_PATTERN.sub("***", str(message or exc.message)).strip()
+    if len(text) > MAX_ERROR_DETAIL:
+        text = text[: MAX_ERROR_DETAIL - 1] + "…"
+    return text, (str(code) if code is not None else None)
+
+
+def is_credential_error(detail: str, code: str | None) -> bool:
+    lower = detail.lower()
+    return "incorrect api key" in lower or (code == "invalid-argument" and "api key" in lower)
 
 
 @dataclass
@@ -149,8 +181,12 @@ class GrokProvider:
                 "Grok rechazó la petición por límite de uso o falta de créditos (429); intenta más tarde"
             ) from exc
         except openai.APIStatusError as exc:
-            logger.warning("Error de Grok (%s): %s", exc.status_code, exc.message)
-            raise ChatUpstreamError(f"Grok respondió {exc.status_code}: {exc.message}") from exc
+            detail, code = provider_error_detail(exc)
+            logger.warning("Error de Grok (%s): %s", exc.status_code, detail)
+            if exc.status_code == 400 and is_credential_error(detail, code):
+                # xAI responde 400 (no 401) ante una key incorrecta
+                raise ChatUpstreamError("Grok rechazó la credencial: revisa GROK_API_KEY") from exc
+            raise ChatUpstreamError(f"Grok respondió {exc.status_code}: {detail}") from exc
         except openai.APIConnectionError as exc:
             raise ChatUpstreamError("No se pudo conectar con Grok; revisa GROK_BASE_URL y la red") from exc
         except openai.APIError as exc:
