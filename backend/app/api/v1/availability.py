@@ -4,7 +4,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import get_loaded_repository, get_period
+from app.api.deps import get_incidents, get_loaded_repository, get_period
 from app.repository import Repository
 from app.schemas.availability import (
     DailyStats,
@@ -44,14 +44,16 @@ def data_range(repo: Repository = Depends(get_loaded_repository)):
     summary="KPIs del periodo",
     description=(
         "Último valor, promedio, pico, mínimo, disponibilidad %, incidentes, tiempo caído, "
-        "huecos de datos y variación frente al periodo anterior de igual duración."
+        "huecos de datos y variación frente al periodo anterior de igual duración. "
+        "`drop_threshold` y `min_duration_s` definen qué cuenta como incidente (como en `/incidents`)."
     ),
 )
 def metrics_summary(
     period: analytics.Period = Depends(get_period),
+    incidents: list[dict] = Depends(get_incidents),
     repo: Repository = Depends(get_loaded_repository),
 ):
-    return analytics.summary(repo.df, period, repo.incidents(), repo.gaps())
+    return analytics.summary(repo.df, period, incidents, repo.gaps())
 
 
 @router.get(
@@ -79,13 +81,17 @@ def metrics_timeseries(
     response_model=list[DailyStats],
     tags=["metrics"],
     summary="Estadísticas por día",
-    description="Promedio, mínimo, máximo, disponibilidad, incidentes, tiempo caído y cobertura por día.",
+    description=(
+        "Promedio, mínimo, máximo, disponibilidad, incidentes, tiempo caído y cobertura por día. "
+        "`drop_threshold` y `min_duration_s` definen qué cuenta como incidente (como en `/incidents`)."
+    ),
 )
 def metrics_daily(
     period: analytics.Period = Depends(get_period),
+    incidents: list[dict] = Depends(get_incidents),
     repo: Repository = Depends(get_loaded_repository),
 ):
-    return analytics.daily(repo.df, period, repo.incidents())
+    return analytics.daily(repo.df, period, incidents)
 
 
 @router.get(
@@ -114,13 +120,10 @@ def metrics_hourly_pattern(
     ),
 )
 def list_incidents(
-    drop_threshold: float = Query(analytics.DEFAULT_DROP_THRESHOLD, gt=0, lt=1),
-    min_duration_s: int = Query(analytics.DEFAULT_MIN_DURATION_S, ge=10),
     limit: int = Query(100, ge=1, le=1000),
     period: analytics.Period = Depends(get_period),
-    repo: Repository = Depends(get_loaded_repository),
+    incidents: list[dict] = Depends(get_incidents),
 ):
-    incidents = repo.incidents(drop_threshold, min_duration_s)
     return analytics.incidents_in(incidents, period)[:limit]
 
 
