@@ -1,4 +1,4 @@
-"""Pruebas del chatbot con el cliente de Anthropic simulado (sin red ni API key real)."""
+"""Pruebas del chatbot con Claude (cliente de Anthropic simulado, sin red ni API key real)."""
 
 import json
 from types import SimpleNamespace
@@ -11,8 +11,8 @@ from app.api.v1.chat import get_chat_service
 from app.config import Settings, get_settings
 from app.main import app
 from app.schemas.chat import ChatRequest
-from app.services import chat as chat_service
 from app.services.chat import ChatService, ToolExecutor
+from app.services.llm_providers import FALLBACK_BETA, AnthropicProvider
 
 API = "/api/v1"
 
@@ -48,7 +48,9 @@ class FakeClient:
 @pytest.fixture
 def use_fake(client, repo, settings):
     def install(fake: FakeClient):
-        app.dependency_overrides[get_chat_service] = lambda: ChatService(fake, settings, repo)
+        app.dependency_overrides[get_chat_service] = lambda: ChatService(
+            AnthropicProvider(fake, settings), settings, repo
+        )
         return fake
 
     return install
@@ -59,7 +61,9 @@ def ask(client, content="¿Cómo va la disponibilidad?", **extra):
 
 
 def test_chat_without_api_key_returns_503(client):
-    app.dependency_overrides[get_settings] = lambda: Settings(anthropic_api_key=None, _env_file=None)
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        llm_provider="anthropic", anthropic_api_key=None, _env_file=None
+    )
     response = ask(client)
     assert response.status_code == 503
     assert "ANTHROPIC_API_KEY" in response.json()["detail"]
@@ -79,7 +83,7 @@ def test_chat_simple_answer(client, use_fake, settings):
     assert call["model"] == settings.llm_model
     assert call["output_config"] == {"effort": "medium"}
     assert call["fallbacks"] == "default"
-    assert call["betas"] == [chat_service.FALLBACK_BETA]
+    assert call["betas"] == [FALLBACK_BETA]
     assert {t["name"] for t in call["tools"]} >= {"get_summary", "get_incidents"}
 
 
@@ -197,12 +201,6 @@ def test_chat_connection_error_returns_502(client, use_fake):
 def test_build_messages_without_context():
     request = ChatRequest(messages=[{"role": "user", "content": "hola"}])
     assert ChatService._build_messages(request) == [{"role": "user", "content": "hola"}]
-
-
-def test_build_client_requires_key():
-    with pytest.raises(chat_service.ChatUnavailableError):
-        chat_service.build_client(Settings(anthropic_api_key=None, _env_file=None))
-    assert chat_service.build_client(Settings(anthropic_api_key="k", _env_file=None))
 
 
 @pytest.mark.parametrize(

@@ -46,7 +46,13 @@ def repo(sample_df) -> Repository:
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings(anthropic_api_key="test-key", llm_model="claude-opus-5-6", _env_file=None)
+    return Settings(
+        llm_provider="anthropic",
+        anthropic_api_key="test-key",
+        grok_api_key="grok-test-key",
+        llm_model="claude-opus-5-6",
+        _env_file=None,
+    )
 
 
 @pytest.fixture
