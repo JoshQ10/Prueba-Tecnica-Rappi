@@ -80,7 +80,7 @@ Para regenerar el parquet a partir de los CSV: `cd backend; python scripts/build
 3. **Conectar ambos**: añadir el dominio de Vercel a `CORS_ORIGINS` en Azure.
 
 <!-- URLs públicas: completar tras el despliegue -->
-- API: `https://<app>.azurewebsites.net/docs`
+- API: https://rappi-availability-api-jq.azurewebsites.net/docs
 - Dashboard: `https://<proyecto>.vercel.app`
 
 ## Estructura
