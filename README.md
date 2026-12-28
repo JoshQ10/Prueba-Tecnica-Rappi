@@ -69,7 +69,7 @@ Para regenerar el parquet a partir de los CSV: `cd backend; python scripts/build
 
 | Parte | Comando | Estado |
 |---|---|---|
-| Backend | `cd backend; pytest --cov=app` | 84 tests, ~98 % de cobertura. El LLM se mockea. |
+| Backend | `cd backend; pytest --cov=app` | 106 tests, ~98 % de cobertura. El LLM se mockea. |
 | Frontend | `cd frontend; npm test` | 83 tests (Vitest + Testing Library), ~90 % de cobertura. |
 | Lint | `cd backend; ruff check .` · `cd frontend; npm run build` (tsc) | OK |
 
@@ -81,7 +81,7 @@ Para regenerar el parquet a partir de los CSV: `cd backend; python scripts/build
 
 <!-- URLs públicas: completar tras el despliegue -->
 - API: https://rappi-availability-api-jq.azurewebsites.net/docs
-- Dashboard: `https://<proyecto>.vercel.app`
+- Dashboard: https://disponibilidad-tiendas-rappi.vercel.app
 
 ## Estructura
 
