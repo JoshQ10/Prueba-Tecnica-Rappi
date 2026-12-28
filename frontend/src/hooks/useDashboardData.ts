@@ -12,11 +12,21 @@ function useRange() {
   return { range, ready: Boolean(range.start && range.end) }
 }
 
-export function useSummary() {
+/** Rango + definición de incidente elegida en los filtros (umbral y duración mínima). */
+function useMetricsParams() {
   const { range, ready } = useRange()
+  const { filters } = useFilters()
+  return {
+    params: { ...range, drop_threshold: filters.dropThreshold, min_duration_s: filters.minDurationS },
+    ready,
+  }
+}
+
+export function useSummary() {
+  const { params, ready } = useMetricsParams()
   return useQuery({
-    queryKey: ['summary', range],
-    queryFn: () => api.summary(range),
+    queryKey: ['summary', params],
+    queryFn: () => api.summary(params),
     enabled: ready,
     placeholderData: keepPreviousData,
   })
@@ -39,10 +49,10 @@ export function useTimeseries() {
 }
 
 export function useDaily() {
-  const { range, ready } = useRange()
+  const { params, ready } = useMetricsParams()
   return useQuery({
-    queryKey: ['daily', range],
-    queryFn: () => api.daily(range),
+    queryKey: ['daily', params],
+    queryFn: () => api.daily(params),
     enabled: ready,
     placeholderData: keepPreviousData,
   })
@@ -59,14 +69,8 @@ export function useHourlyPattern() {
 }
 
 export function useIncidents() {
-  const { range, ready } = useRange()
-  const { filters } = useFilters()
-  const params = {
-    ...range,
-    drop_threshold: filters.dropThreshold,
-    min_duration_s: filters.minDurationS,
-    limit: 500,
-  }
+  const { params: metrics, ready } = useMetricsParams()
+  const params = { ...metrics, limit: 500 }
   return useQuery({
     queryKey: ['incidents', params],
     queryFn: () => api.incidents(params),

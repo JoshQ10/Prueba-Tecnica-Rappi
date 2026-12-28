@@ -8,6 +8,7 @@ import type {
   HourlyCell,
   Incident,
   IncidentParams,
+  MetricsParams,
   RangeParams,
   Summary,
   Timeseries,
@@ -89,9 +90,9 @@ export function createHttpClient(baseUrl: string, fetchImpl: typeof fetch = fetc
 export interface AvailabilityApi {
   health(): Promise<HealthResponse>
   dataRange(): Promise<DataRange>
-  summary(p: RangeParams): Promise<Summary>
+  summary(p: MetricsParams): Promise<Summary>
   timeseries(p: TimeseriesParams): Promise<Timeseries>
-  daily(p: RangeParams): Promise<DailyStat[]>
+  daily(p: MetricsParams): Promise<DailyStat[]>
   hourlyPattern(p: RangeParams): Promise<HourlyCell[]>
   incidents(p: IncidentParams): Promise<Incident[]>
   gaps(p: RangeParams): Promise<Gap[]>

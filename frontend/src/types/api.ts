@@ -121,8 +121,14 @@ export interface TimeseriesParams extends RangeParams {
   agg?: Agg
 }
 
-export interface IncidentParams extends RangeParams {
+/** Definición de incidente: afecta /incidents, y también disponibilidad e incidentes en /metrics/summary y /metrics/daily */
+export interface IncidentDefinitionParams {
   drop_threshold?: number
   min_duration_s?: number
+}
+
+export interface MetricsParams extends RangeParams, IncidentDefinitionParams {}
+
+export interface IncidentParams extends MetricsParams {
   limit?: number
 }

@@ -51,6 +51,19 @@ describe('App', () => {
     expect(screen.getByLabelText('Hasta')).toHaveValue('2026-02-03T01:06')
   })
 
+  it('el umbral de caída recalcula los KPIs, no sólo la tabla de incidentes', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    const incidentsKpi = async () =>
+      (await screen.findByText('Incidentes', { selector: 'dt' })).nextElementSibling as HTMLElement
+    await waitFor(async () => expect(await incidentsKpi()).toHaveTextContent('10'))
+
+    await user.selectOptions(screen.getByLabelText('Umbral de caída'), '0.9')
+
+    await waitFor(async () => expect(await incidentsKpi()).toHaveTextContent('9'))
+    expect(await screen.findByRole('tab', { name: 'Incidentes (9)' })).toBeInTheDocument()
+  })
+
   it('abre el asistente', async () => {
     const user = userEvent.setup()
     renderApp()
